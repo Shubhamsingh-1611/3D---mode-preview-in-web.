@@ -1,0 +1,165 @@
+"use client";
+
+import { Canvas, useFrame } from "@react-three/fiber";
+import {
+  useGLTF,
+  Center,
+  Environment,
+  ContactShadows,
+  Bounds,
+} from "@react-three/drei";
+import { useRef, useEffect } from "react";
+import * as THREE from "three";
+
+function Ring() {
+  const { scene, error } = useGLTF("/ring2.glb");
+
+  const ref = useRef();
+
+  // 🎮 Smooth rotation
+  useFrame(({ mouse }) => {
+    if (!ref.current) return;
+
+    ref.current.rotation.y +=
+      (mouse.x * Math.PI - ref.current.rotation.y) * 0.05;
+
+    ref.current.rotation.x +=
+      (mouse.y * Math.PI - ref.current.rotation.x) * 0.05;
+
+    // subtle auto rotation
+    ref.current.rotation.y += 0.002;
+  });
+
+  // 🎨 Material Fix (Gold / Silver / Diamond separation)
+  useEffect(() => {
+    scene.traverse((child) => {
+      if (child.isMesh) {
+        const mat = child.material;
+
+        // 💎 DIAMOND
+        if (
+          mat.name?.toLowerCase().includes("diamond") ||
+          mat.transmission > 0
+        ) {
+          // Reset to basic transparent material first
+          const diamondMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xffffff,
+            metalness: 0,
+            roughness: 0.02,
+            transmission: 1,
+            ior: 2.417,
+            thickness: 0.8,
+            transparent: true,
+            envMapIntensity: 2.5,
+            side: THREE.DoubleSide,
+          });
+
+          // Copy any existing textures
+          if (mat.map) diamondMaterial.map = mat.map;
+          if (mat.normalMap) diamondMaterial.normalMap = mat.normalMap;
+
+          child.material = diamondMaterial;
+        }
+
+        // 🪙 METAL (Gold / Silver)
+        else {
+          mat.metalness = 1;
+
+          // Detect gold vs silver from color
+          const color = mat.color;
+
+          if (color.r > color.b) {
+            // GOLD
+            mat.color.set("#FFD700");
+            mat.roughness = 0.25;
+            mat.envMapIntensity = 1.5;
+          } else {
+            // SILVER
+            mat.color.set("#cfcfcf"); // slightly darker
+            mat.roughness = 0.3;      // reduce mirror effect
+            mat.envMapIntensity = 0.8;
+          }
+        }
+      }
+    });
+  }, [scene]);
+
+  // Handle GLB loading error
+  if (error) {
+    console.error("Failed to load GLB file:", error);
+    return (
+      <Center>
+        <mesh>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial color="red" />
+        </mesh>
+      </Center>
+    );
+  }
+
+  return (
+    <Center>
+      <primitive ref={ref} object={scene} />
+    </Center>
+  );
+}
+
+export default function RingViewer() {
+  return (
+    <Canvas
+      dpr={[1, 2]}
+      camera={{ position: [0, 0, 4], fov: 45 }}
+      className="w-full h-full bg-gray-100"
+      gl={{
+        antialias: true,
+        physicallyCorrectLights: true,
+        toneMapping: THREE.ACESFilmicToneMapping,
+        outputColorSpace: THREE.SRGBColorSpace,
+      }}
+    >
+      {/* 🌍 Base lighting - Balanced to prevent dark areas */}
+      <ambientLight intensity={0.6} color="#ffffff" />
+
+      {/* 🔆 Main lights from all directions */}
+      {/* Top light */}
+      <directionalLight position={[0, 5, 0]} intensity={1.5} />
+
+      {/* Bottom light */}
+      <directionalLight position={[0, -5, 0]} intensity={1.3} />
+
+      {/* Front-right light */}
+      <directionalLight position={[3, 2, 3]} intensity={1.5} />
+
+      {/* Front-left light */}
+      <directionalLight position={[-3, 2, 3]} intensity={1.5} />
+
+      {/* Back-right light */}
+      <directionalLight position={[3, 2, -3]} intensity={1.4} />
+
+      {/* Back-left light */}
+      <directionalLight position={[-3, 2, -3]} intensity={1.4} />
+
+      {/* Side lights for perfect coverage */}
+      <directionalLight position={[5, 0, 0]} intensity={1.2} />
+      <directionalLight position={[-5, 0, 0]} intensity={1.2} />
+
+      {/* 💎 Studio environment - Makes diamonds very attractive */}
+      <Environment preset="studio" intensity={1.5} />
+
+      {/* 🌑 Barely visible ground shadow */}
+      <ContactShadows
+        position={[0, -1.2, 0]}
+        opacity={0.05}
+        scale={10}
+        blur={4}
+        far={4}
+      />
+
+      {/* 📦 Auto fit model */}
+      <Bounds fit clip observe margin={1.5}>
+        <Ring />
+      </Bounds>
+    </Canvas>
+  );
+}
+
