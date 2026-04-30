@@ -146,7 +146,7 @@ function Ring() {
         </mesh>
       </Center>
     );
-  }
+  }// Render the loaded model
 
   return (
     <Center>
